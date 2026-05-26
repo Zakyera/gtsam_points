@@ -34,6 +34,12 @@ find_package(GTSAM 4.2 REQUIRED)
 find_package(GTSAM_UNSTABLE 4.2 REQUIRED)
 find_package(Eigen3 REQUIRED)
 
+if(TARGET gtsam_eigen3)
+  set(GTSAM_POINTS_EIGEN_TARGET gtsam_eigen3)
+else()
+  set(GTSAM_POINTS_EIGEN_TARGET Eigen3::Eigen)
+endif()
+
 # Set optimizer source paths based on GTSAM version
 if(GTSAM_VERSION VERSION_LESS "4.3")
   set(GTSAM_POINTS_ISAM2_SRC_DIR "gtsam4.2/")
@@ -221,7 +227,7 @@ target_link_libraries(gtsam_points
   Boost::boost
   Boost::graph
   Boost::filesystem
-  Eigen3::Eigen
+  ${GTSAM_POINTS_EIGEN_TARGET}
   gtsam
   gtsam_unstable
   $<TARGET_NAME_IF_EXISTS:TBB::tbb>
@@ -272,7 +278,7 @@ if(BUILD_WITH_CUDA)
   target_link_libraries(gtsam_points_cuda
     CUDA::cudart
     Boost::boost
-    Eigen3::Eigen
+    ${GTSAM_POINTS_EIGEN_TARGET}
     gtsam
     gtsam_unstable
     $<TARGET_NAME_IF_EXISTS:TBB::tbb>

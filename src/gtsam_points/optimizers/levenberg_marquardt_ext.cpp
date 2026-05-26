@@ -141,7 +141,7 @@ int LevenbergMarquardtOptimizerExt::getInnerIterations() const {
 GaussianFactorGraph::shared_ptr LevenbergMarquardtOptimizerExt::linearize() const {
   gtsam::GaussianFactorGraph::shared_ptr linear;
   linearization_hook_->linearize(state_->values);
-  linear = graph_.linearize(state_->values);
+  linear = graph_->linearize(state_->values);
   return linear;
 }
 
@@ -154,7 +154,7 @@ GaussianFactorGraph LevenbergMarquardtOptimizerExt::buildDampedSystem(const Gaus
   if (params_.verbosityLM >= LevenbergMarquardtParams::DAMPED)
     std::cout << "building damped system with lambda " << currentState->lambda << std::endl;
 
-  if (params_.diagonalDamping)
+  if (params_.dampingParams.diagonalDamping)
     return currentState->buildDampedSystem(linear, sqrtHessianDiagonal);
   else
     return currentState->buildDampedSystem(linear);
@@ -244,7 +244,7 @@ bool LevenbergMarquardtOptimizerExt::tryLambda(const GaussianFactorGraph& linear
       gttic(compute_error);
       if (verbose) cout << "calculating error:" << endl;
       linearization_hook_->error(newValues);
-      newError = calc_error(graph_, newValues);
+      newError = calc_error(*graph_, newValues);
       gttoc(compute_error);
 
       if (verbose) cout << "old error (" << currentState->error << ") new (tentative) error (" << newError << ")" << endl;
@@ -360,7 +360,7 @@ GaussianFactorGraph::shared_ptr LevenbergMarquardtOptimizerExt::iterate() {
   if (params_.verbosityLM >= LevenbergMarquardtParams::DAMPED) cout << "linearizing = " << endl;
   auto t1 = std::chrono::high_resolution_clock::now();
   linearization_hook_->linearize(state_->values);
-  gtsam::GaussianFactorGraph::shared_ptr linear = graph_.linearize(state_->values);
+  gtsam::GaussianFactorGraph::shared_ptr linear = graph_->linearize(state_->values);
   auto t2 = std::chrono::high_resolution_clock::now();
   linearization_time_ = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1);
 
@@ -369,7 +369,7 @@ GaussianFactorGraph::shared_ptr LevenbergMarquardtOptimizerExt::iterate() {
   // const_cast<double&>(currentState->error) = err;  // !!!
 
   linearization_hook_->error(currentState->values);
-  const_cast<double&>(currentState->error) = graph_.error(currentState->values);  // !! Bad practice
+  const_cast<double&>(currentState->error) = graph_->error(currentState->values);  // !! Bad practice
 
   if (currentState->totalNumberInnerIterations == 0) {  // write initial erroro
     writeLogFile(currentState->error);
@@ -381,10 +381,10 @@ GaussianFactorGraph::shared_ptr LevenbergMarquardtOptimizerExt::iterate() {
 
   // Only calculate diagonal of Hessian (expensive) once per outer iteration, if we need it
   VectorValues sqrtHessianDiagonal;
-  if (params_.diagonalDamping) {
+  if (params_.dampingParams.diagonalDamping) {
     sqrtHessianDiagonal = linear->hessianDiagonal();
     for (auto& [key, value] : sqrtHessianDiagonal) {
-      value = value.cwiseMax(params_.minDiagonal).cwiseMin(params_.maxDiagonal).cwiseSqrt();
+      value = value.cwiseMax(params_.dampingParams.minDiagonal).cwiseMin(params_.dampingParams.maxDiagonal).cwiseSqrt();
     }
   }
 
