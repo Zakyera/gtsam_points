@@ -22,6 +22,7 @@
 #include <gtsam/base/debug.h>
 #include <gtsam/base/timing.h>
 #include <gtsam/inference/BayesTree-inst.h>
+#include <gtsam/linear/GaussianBayesTreeQueries.h>
 #include <gtsam/nonlinear/LinearContainerFactor.h>
 
 #include <gtsam_points/optimizers/isam2_ext.hpp>
@@ -29,6 +30,7 @@
 #include <gtsam_points/optimizers/linearization_hook.hpp>
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <utility>
 #include <variant>
@@ -844,6 +846,106 @@ Values ISAM2Ext::calculateBestEstimate() const {
 /* ************************************************************************* */
 Matrix ISAM2Ext::marginalCovariance(Key key) const {
   return marginalFactor(key, params_.getEliminationFunction())->information().inverse();
+}
+
+/* ************************************************************************* */
+JointMarginal ISAM2Ext::jointMarginalInformation(const KeyVector& queryKeys) const {
+  return internal::jointMarginalInformation(*this, queryKeys, params_.getEliminationFunction());
+}
+
+/* ************************************************************************* */
+Ordering ISAM2Ext::bayesTreeEliminationOrdering() const {
+  Ordering ordering;
+  std::function<void(const sharedClique&)> append_post_order =
+    [&](const sharedClique& clique) {
+      for (const sharedClique& child : clique->children) {
+        append_post_order(child);
+      }
+      const auto conditional = clique->conditional();
+      ordering.insert(ordering.end(), conditional->beginFrontals(), conditional->endFrontals());
+    };
+
+  for (const sharedClique& root : roots()) {
+    append_post_order(root);
+  }
+  return ordering;
+}
+
+/* ************************************************************************* */
+void ISAM2Ext::updateDeltaWithTemporaryFactors(const NonlinearFactorGraph& temporaryFactors, bool forceFullSolve) const {
+  if (temporaryFactors.empty()) {
+    updateDelta(forceFullSolve);
+    return;
+  }
+  if (!std::holds_alternative<ISAM2GaussNewtonParams>(params_.optimizationParams)) {
+    throw std::runtime_error("ISAM2Ext temporary factors currently support only Gauss-Newton optimization");
+  }
+
+  GaussianFactorGraph augmentedFactors;
+  addFactorsToGraph(&augmentedFactors);
+
+  const GaussianFactorGraph::shared_ptr linearizedTemporaryFactors = temporaryFactors.linearize(theta_);
+  size_t linearizedTemporaryFactorCount = 0;
+  for (const GaussianFactor::shared_ptr& factor : *linearizedTemporaryFactors) {
+    if (factor) {
+      augmentedFactors.push_back(factor);
+      ++linearizedTemporaryFactorCount;
+    }
+  }
+
+  if (linearizedTemporaryFactorCount == 0) {
+    updateDelta(forceFullSolve);
+    return;
+  }
+
+  Ordering ordering = bayesTreeEliminationOrdering();
+  KeySet orderedKeys;
+  for (Key key : ordering) {
+    orderedKeys.insert(key);
+  }
+  for (Key key : augmentedFactors.keys()) {
+    if (!orderedKeys.exists(key)) {
+      ordering.push_back(key);
+      orderedKeys.insert(key);
+    }
+  }
+
+  delta_ = augmentedFactors.optimize(ordering, params_.getEliminationFunction());
+  deltaReplacedMask_.clear();
+}
+
+/* ************************************************************************* */
+ISAM2ResultExt ISAM2Ext::commitDeltaAndRelinearizeClean(const ISAM2UpdateParams& updateParams) {
+  KeySet relinKeys;
+  for (Key key : theta_.keys()) {
+    relinKeys.insert(key);
+  }
+  if (relinKeys.empty()) {
+    return ISAM2ResultExt(params_.enableDetailedResults);
+  }
+
+  theta_.retractMasked(delta_, relinKeys);
+
+  ISAM2ResultExt cleanResult(params_.enableDetailedResults);
+  cleanResult.markedKeys.insert(relinKeys.begin(), relinKeys.end());
+  recalculate(updateParams, relinKeys, &cleanResult);
+
+  delta_ = theta_.zeroVectors();
+  deltaNewton_ = theta_.zeroVectors();
+  RgProd_ = theta_.zeroVectors();
+  deltaReplacedMask_.clear();
+  cleanResult.cliques = this->nodes().size();
+  cleanResult.num_factors = nonlinearFactors_.size();
+  cleanResult.num_values = theta_.size();
+  return cleanResult;
+}
+
+/* ************************************************************************* */
+ISAM2ResultExt ISAM2Ext::updateWithTemporaryFactors(const NonlinearFactorGraph& temporaryFactors, bool forceFullSolve) {
+  ISAM2UpdateParams updateParams;
+  updateParams.forceFullSolve = forceFullSolve;
+  updateDeltaWithTemporaryFactors(temporaryFactors, forceFullSolve);
+  return commitDeltaAndRelinearizeClean(updateParams);
 }
 
 /* ************************************************************************* */

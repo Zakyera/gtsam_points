@@ -58,6 +58,10 @@ public:
 
   Matrix marginalCovariance(Key key) const { return smoother->marginalCovariance(key); }
 
+  JointMarginal jointMarginalInformation(const KeyVector& keys) const;
+
+  ISAM2ResultExt updateWithTemporaryFactors(const NonlinearFactorGraph& factors, bool forceFullSolve = false);
+
 private:
   void update_fallback_state();
   void fallback_smoother() const;

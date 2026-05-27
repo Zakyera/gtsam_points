@@ -21,6 +21,7 @@
 #pragma once
 
 #include <gtsam/linear/GaussianBayesTree.h>
+#include <gtsam/linear/JointMarginal.h>
 #include <gtsam/nonlinear/ISAM2Clique.h>
 #include <gtsam/nonlinear/ISAM2Params.h>
 #include <gtsam/nonlinear/ISAM2Result.h>
@@ -253,6 +254,19 @@ public:
   /** Return marginal on any variable as a covariance matrix */
   Matrix marginalCovariance(Key key) const;
 
+  /** Return joint marginal information on a set of variables. */
+  JointMarginal jointMarginalInformation(const KeyVector& queryKeys) const;
+
+  /** Apply nonlinear factors through a temporary linear delta solve only.
+   *
+   * The temporary factors are linearized at the current linearization point and
+   * used to update the current delta. The resulting delta is committed, and the
+   * Bayes tree is immediately rebuilt from the persistent local factors only.
+   */
+  ISAM2ResultExt updateWithTemporaryFactors(
+    const NonlinearFactorGraph& temporaryFactors,
+    bool forceFullSolve = false);
+
   /// @name Public members for non-typical usage
   /// @{
 
@@ -338,6 +352,15 @@ protected:
   void removeVariables(const KeySet& unusedKeys);
 
   void updateDelta(bool forceFullSolve = false) const;
+
+  Ordering bayesTreeEliminationOrdering() const;
+
+  void updateDeltaWithTemporaryFactors(
+    const NonlinearFactorGraph& temporaryFactors,
+    bool forceFullSolve) const;
+
+  ISAM2ResultExt commitDeltaAndRelinearizeClean(
+    const ISAM2UpdateParams& updateParams);
 
 private:
 #if GTSAM_ENABLE_BOOST_SERIALIZATION

@@ -110,6 +110,14 @@ public:
   /// Calculate marginal covariance on given variable
   Matrix marginalCovariance(Key key) const { return isam_.marginalCovariance(key); }
 
+  /// Return joint marginal information for a set of variables
+  JointMarginal jointMarginalInformation(const KeyVector& keys) const { return isam_.jointMarginalInformation(keys); }
+
+  /// Apply temporary nonlinear factors without inserting them persistently
+  ISAM2ResultExt updateWithTemporaryFactors(const NonlinearFactorGraph& factors, bool forceFullSolve = false) {
+    return isam_.updateWithTemporaryFactors(factors, forceFullSolve);
+  }
+
   /// Get results of latest isam2 update
   const ISAM2Result& getISAM2Result() const { return isamResult_; }
 

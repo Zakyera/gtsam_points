@@ -92,6 +92,32 @@ const gtsam::Value& IncrementalFixedLagSmootherExtWithFallback::calculateEstimat
   }
 }
 
+JointMarginal IncrementalFixedLagSmootherExtWithFallback::jointMarginalInformation(const KeyVector& keys) const {
+  try {
+    return smoother->jointMarginalInformation(keys);
+  } catch (std::exception& e) {
+    std::cerr << "warning: an exception was caught in fixed-lag smoother jointMarginalInformation!!" << std::endl;
+    std::cerr << "       : " << e.what() << std::endl;
+
+    fallback_smoother();
+    return smoother->jointMarginalInformation(keys);
+  }
+}
+
+ISAM2ResultExt IncrementalFixedLagSmootherExtWithFallback::updateWithTemporaryFactors(
+  const NonlinearFactorGraph& temporaryFactors,
+  bool forceFullSolve) {
+  try {
+    return smoother->updateWithTemporaryFactors(temporaryFactors, forceFullSolve);
+  } catch (std::exception& e) {
+    std::cerr << "warning: an exception was caught in fixed-lag smoother temporary factor update!!" << std::endl;
+    std::cerr << "       : " << e.what() << std::endl;
+
+    fallback_smoother();
+    return smoother->updateWithTemporaryFactors(temporaryFactors, forceFullSolve);
+  }
+}
+
 void IncrementalFixedLagSmootherExtWithFallback::update_fallback_state() {
   if (current_stamp < 1e-6) {
     return;
