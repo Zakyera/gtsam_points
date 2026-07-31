@@ -3,6 +3,7 @@
 
 #include <gtsam_points/optimizers/incremental_fixed_lag_smoother_with_fallback.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <unordered_set>
 #include <gtsam/inference/Symbol.h>
@@ -32,8 +33,50 @@ IncrementalFixedLagSmootherExtWithFallback::Result IncrementalFixedLagSmootherEx
   const gtsam::FactorIndices& factorsToRemove) {
   //
   fallback_happend = false;
+  std::unordered_set<gtsam::NonlinearFactor*> removed_factor_ptrs;
+  if (!factorsToRemove.empty()) {
+    const auto& current_factors = smoother->getFactors();
+    for (const auto factor_index : factorsToRemove) {
+      if (factor_index < current_factors.size() &&
+          current_factors[factor_index]) {
+        removed_factor_ptrs.insert(current_factors[factor_index].get());
+      }
+    }
+
+    if (!removed_factor_ptrs.empty()) {
+      gtsam::NonlinearFactorGraph retained_factors;
+      retained_factors.reserve(factors.size());
+      for (const auto& factor : factors) {
+        if (factor && !removed_factor_ptrs.count(factor.get())) {
+          retained_factors.add(factor);
+        }
+      }
+      factors = std::move(retained_factors);
+
+      for (auto it = factor_map.begin(); it != factor_map.end();) {
+        auto& related_factors = it->second;
+        related_factors.erase(
+          std::remove_if(
+            related_factors.begin(),
+            related_factors.end(),
+            [&](const auto& factor) {
+              return !factor || removed_factor_ptrs.count(factor.get()) > 0u;
+            }),
+          related_factors.end());
+        if (related_factors.empty()) {
+          it = factor_map.erase(it);
+        } else {
+          ++it;
+        }
+      }
+    }
+  }
+
   factors.add(newFactors);
   for (const auto& factor : newFactors) {
+    if (!factor) {
+      continue;
+    }
     for (const auto key : factor->keys()) {
       factor_map[key].push_back(factor);
     }

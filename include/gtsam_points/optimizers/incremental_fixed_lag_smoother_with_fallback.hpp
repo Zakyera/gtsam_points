@@ -55,6 +55,7 @@ public:
   const GaussianFactorGraph& getLinearFactors() const { return smoother->getLinearFactors(); }
   const Values& getLinearizationPoint() const { return smoother->getLinearizationPoint(); }
   const VectorValues& getDelta() const { return smoother->getDelta(); }
+  const ISAM2Result& getISAM2Result() const { return smoother->getISAM2Result(); }
 
   Matrix marginalCovariance(Key key) const { return smoother->marginalCovariance(key); }
 
