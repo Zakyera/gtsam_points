@@ -4,7 +4,12 @@
 #include <gtsam_points/cuda/nonlinear_factor_set_gpu.hpp>
 
 #include <cuda_runtime.h>
+#include <stdexcept>
+#include <typeinfo>
+#include <unordered_set>
+#include <gtsam/geometry/Pose3.h>
 #include <gtsam_points/cuda/check_error.cuh>
+#include <gtsam_points/factors/integrated_vgicp_factor_gpu.hpp>
 #include <gtsam_points/util/gtsam_migration.hpp>
 
 namespace gtsam_points {
@@ -62,6 +67,26 @@ void NonlinearFactorSetGPU::add(const gtsam::NonlinearFactorGraph& factors) {
 }
 
 void NonlinearFactorSetGPU::linearize(const gtsam::Values& linearization_point) {
+  linearizeImpl(linearization_point, false);
+}
+
+void NonlinearFactorSetGPU::linearizePreservingSynchronousVGICP(const gtsam::Values& linearization_point) {
+  std::unordered_set<const NonlinearFactorGPU*> unique;
+  // Check the whole set before issuing kernels or changing any factor caches.
+  for (const auto& factor : factors) {
+    if (typeid(*factor) != typeid(IntegratedVGICPFactorGPU) || !unique.insert(factor.get()).second) {
+      throw std::invalid_argument("synchronous VGICP batch requires unique exact VGICP factors");
+    }
+    const auto& vgicp = static_cast<const IntegratedVGICPFactorGPU&>(*factor);
+    if (vgicp.has_cached_linearization()) {
+      throw std::invalid_argument("synchronous VGICP batch cannot overwrite a pending linearization");
+    }
+    for (auto key : factor->keys()) (void)linearization_point.at<gtsam::Pose3>(key);
+  }
+  linearizeImpl(linearization_point, true);
+}
+
+void NonlinearFactorSetGPU::linearizeImpl(const gtsam::Values& linearization_point, bool preserve_synchronous_vgicp) {
   if (factors.empty()) {
     return;
   }
@@ -128,7 +153,11 @@ void NonlinearFactorSetGPU::linearize(const gtsam::Values& linearization_point) 
   output_cursor = 0;
   for (auto& factor : factors) {
     auto output_cpu = linearization_output_buffer_cpu.data() + output_cursor;
-    factor->store_linearized(output_cpu);
+    if (preserve_synchronous_vgicp) {
+      static_cast<IntegratedVGICPFactorGPU&>(*factor).store_linearized_preserving_sync(output_cpu);
+    } else {
+      factor->store_linearized(output_cpu);
+    }
     output_cursor += factor->linearization_output_size();
   }
 

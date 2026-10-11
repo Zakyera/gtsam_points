@@ -244,6 +244,14 @@ void IntegratedVGICPFactorGPU::store_linearized(const void* lin_output_cpu) {
   derivatives->update_inliers(linearized->num_inliers);
 }
 
+void IntegratedVGICPFactorGPU::store_linearized_preserving_sync(const void* lin_output_cpu) {
+  const auto* result = reinterpret_cast<const LinearizedSystem6*>(lin_output_cpu);
+  linearization_result.reset(new LinearizedSystem6(*result));
+  // Ordinary derivatives->linearize() does not call update_inliers() and does
+  // not alter evaluation_result. Preserve BOTH behaviors here. In particular,
+  // do not drain/replace an error cache prepared earlier by a native hook.
+}
+
 void IntegratedVGICPFactorGPU::issue_compute_error(
   const void* lin_input_cpu,
   const void* eval_input_cpu,

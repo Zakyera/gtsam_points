@@ -115,6 +115,9 @@ public:
   virtual double error(const gtsam::Values& values) const override;
   virtual gtsam::GaussianFactor::shared_ptr linearize(const gtsam::Values& values) const override;
 
+  /// Pending native-hook result must be consumed, not overwritten by a new batch.
+  bool has_cached_linearization() const { return static_cast<bool>(linearization_result); }
+
   virtual size_t linearization_input_size() const override;
   virtual size_t linearization_output_size() const override;
   virtual size_t evaluation_input_size() const override;
@@ -136,6 +139,11 @@ public:
   virtual void sync() override;
 
 private:
+  friend class NonlinearFactorSetGPU;
+  // Per-call synchronous-compatible batching only. Default store_linearized()
+  // retains its existing compaction/error-cache behavior.
+  void store_linearized_preserving_sync(const void* lin_output_cpu);
+
   Eigen::Isometry3f calc_delta(const gtsam::Values& values) const;
 
 private:

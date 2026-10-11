@@ -70,6 +70,17 @@ public:
   void linearize(const gtsam::Values& linearization_point) override;
 
   /**
+   * @brief Batch exact VGICP factors while retaining ordinary linearize() cache semantics.
+   *
+   * Unlike the default hook, do not compact inliers or prepare an error cache.
+   * Only exact IntegratedVGICPFactorGPU objects without a pending linearization
+   * result are supported. Duplicate pointers/other types throw before work.
+   * Consume each result with factor->linearize at these same Values, serially.
+   * No global setting, object layout, or default hook behavior is changed.
+   */
+  void linearizePreservingSynchronousVGICP(const gtsam::Values& linearization_point);
+
+  /**
    * @brief Compute all GPU-based cost evaluation tasks
    * @param values    Current estimate
    */
@@ -83,6 +94,8 @@ public:
   std::vector<gtsam::GaussianFactor::shared_ptr> calc_linear_factors(const gtsam::Values& linearization_point) override;
 
 private:
+  void linearizeImpl(const gtsam::Values& linearization_point, bool preserve_synchronous_vgicp);
+
   /// @brief Simple buffer class for device memory
   struct DeviceBuffer {
     DeviceBuffer();
